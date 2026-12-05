@@ -1,0 +1,52 @@
+name: Build and Release APK
+
+# Berjalan otomatis setiap kali sebuah file .zip di-upload / diganti di repo.
+on:
+  push:
+    paths:
+      - "**.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak zip proyek
+        run: |
+          ZIP=$(ls *.zip | head -n1)
+          echo "Memakai: $ZIP"
+          mkdir -p /tmp/proj
+          unzip -q -o "$ZIP" -d /tmp/proj
+          GR=$(find /tmp/proj -name gradlew | head -n1)
+          echo "PROJ=$(dirname "$GR")" >> "$GITHUB_ENV"
+          chmod +x "$GR"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        working-directory: ${{ env.PROJ }}
+        run: ./gradlew assembleRelease -PversionName=1.0.${{ github.run_number }} -PversionCode=${{ github.run_number }} --stacktrace
+
+      - name: Buat Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK="CastleTakeover-v1.0.${{ github.run_number }}.apk"
+          cp "$PROJ/app/build/outputs/apk/release/app-release.apk" "$APK"
+          gh release create "v1.0.${{ github.run_number }}" "$APK" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Castle Takeover v1.0.${{ github.run_number }}" \
+            --notes "Build otomatis dari zip proyek."
+            
